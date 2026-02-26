@@ -1,0 +1,17 @@
+# Third-Party Licenses
+
+## fzstd
+
+High performance Zstandard decompression in pure JavaScript.
+
+- Source: https://github.com/101arrowz/fzstd
+- License: MIT
+- Copyright (c) 2023 Arjun Barrett
+
+## sql.js (sql-wasm)
+
+SQLite compiled to JavaScript via Emscripten.
+
+- Source: https://github.com/sql-js/sql.js
+- License: MIT
+- Copyright (c) 2017 sql.js contributors

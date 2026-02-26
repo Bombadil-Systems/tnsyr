@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tnsyr - PE Runtime</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #e0e0e0;
+            min-height: 100vh;
+        }
+        .header {
+            background: #12122a;
+            padding: 16px 24px;
+            border-bottom: 1px solid #2a2a4a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 {
+            font-size: 1.4em;
+            font-weight: 600;
+            color: #fff;
+            letter-spacing: 0.5px;
+        }
+        .header h1 span {
+            color: #8888aa;
+            font-weight: 400;
+            font-size: 0.7em;
+            margin-left: 12px;
+        }
+        
+        .header-controls {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        
+        .toggle-label {
+            font-size: 0.8em;
+            color: #8888aa;
+        }
+        
+        .toggle {
+            position: relative;
+            width: 40px;
+            height: 20px;
+            background: #2a2a4a;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        
+        .toggle.active {
+            background: #4a7c4a;
+        }
+        
+        .toggle::after {
+            content: '';
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: left 0.2s;
+        }
+        
+        .toggle.active::after {
+            left: 22px;
+        }
+        
+        .main-layout {
+            display: flex;
+            height: calc(100vh - 60px);
+        }
+        
+        .sidebar {
+            width: 300px;
+            background: #12122a;
+            border-right: 1px solid #2a2a4a;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        
+        .sidebar-section {
+            padding: 16px;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        
+        .sidebar-title {
+            font-size: 0.75em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #6a6a8a;
+            margin-bottom: 12px;
+        }
+        
+        .file-label {
+            display: block;
+            background: #1a1a2e;
+            border: 1px dashed #3a3a5a;
+            border-radius: 3px;
+            padding: 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.15s;
+            margin-bottom: 8px;
+        }
+        .file-label:hover {
+            border-color: #5a5a7a;
+            background: #1e1e32;
+        }
+        .file-label.loaded {
+            border-style: solid;
+            border-color: #4a7c4a;
+            background: #1a2a1a;
+        }
+        .file-label .label-title {
+            font-size: 0.9em;
+            color: #aaaacc;
+            margin-bottom: 4px;
+        }
+        .file-label .label-desc {
+            font-size: 0.75em;
+            color: #6a6a8a;
+        }
+        .file-label.loaded .label-title { color: #8fbc8f; }
+        
+        input[type="file"] { display: none; }
+        
+        .controls {
+            display: flex;
+            gap: 8px;
+            padding: 16px;
+        }
+        
+        button {
+            background: #2a4a2a;
+            color: #8fbc8f;
+            border: 1px solid #3a5a3a;
+            padding: 10px 20px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 0.9em;
+            transition: all 0.15s;
+            flex: 1;
+        }
+        button:hover { background: #3a5a3a; }
+        button:disabled {
+            background: #1a1a2e;
+            color: #4a4a6a;
+            border-color: #2a2a4a;
+            cursor: not-allowed;
+        }
+        button.secondary {
+            background: #1a1a2e;
+            color: #8888aa;
+            border-color: #2a2a4a;
+        }
+        button.secondary:hover { background: #2a2a3e; }
+        
+        .status {
+            background: #0a0a1a;
+            border-left: 3px solid #4a4a6a;
+            padding: 10px 12px;
+            margin: 0 16px 16px;
+            font-size: 0.85em;
+            color: #8888aa;
+        }
+        .status.running { border-left-color: #8a8a4a; color: #bcbc8f; }
+        .status.error { border-left-color: #8a4a4a; color: #bc8f8f; }
+        .status.ready { border-left-color: #4a7c4a; color: #8fbc8f; }
+        
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .tabs {
+            display: flex;
+            background: #12122a;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            color: #6a6a8a;
+            font-size: 0.9em;
+            border-bottom: 2px solid transparent;
+        }
+        .tab:hover { color: #8888aa; }
+        .tab.active {
+            color: #aaaacc;
+            border-bottom-color: #4a7c4a;
+        }
+        
+        .tab-content {
+            flex: 1;
+            display: none;
+            overflow: hidden;
+        }
+        .tab-content.active { display: flex; flex-direction: column; }
+        
+        #console {
+            flex: 1;
+            background: #0a0a1a;
+            padding: 12px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 12px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        
+        #console .log-API { color: #7aa3cc; }
+        #console .log-ENGINE { color: #9a9acc; }
+        #console .log-SYSTEM { color: #aaaacc; }
+        #console .log-CALLBACK { color: #cc9a7a; }
+        #console .log-GUI { color: #9acc9a; }
+        #console .log-STDOUT, #console .log-OUTPUT { color: #7acc7a; font-weight: bold; }
+        #console .log-ERROR { color: #cc7a7a; }
+        #console .log-WARN { color: #ccaa7a; }
+        #console .log-VERIDUCT { color: #aa7acc; }
+        #console .log-NET { color: #7acccc; }
+        #console .log-TRACE { color: #666688; }
+        
+        /* GUI Output container */
+        #gui-container {
+            flex: 1;
+            background: #008080;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* Fallback canvas (hidden by default when using HTML5 mode) */
+        #gui-canvas {
+            display: none;
+        }
+        
+        .console-toolbar {
+            display: flex;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #12122a;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        
+        .console-toolbar button {
+            padding: 4px 12px;
+            font-size: 0.8em;
+        }
+        
+        .filter-btn {
+            background: #1a1a2e;
+            color: #6a6a8a;
+            border: 1px solid #2a2a4a;
+            padding: 4px 8px;
+            border-radius: 3px;
+            cursor: pointer;
+            font-size: 0.75em;
+        }
+        
+        .filter-btn.active {
+            background: #2a3a4a;
+            color: #8abccc;
+            border-color: #3a5a6a;
+        }
+
+        @media (max-width: 768px) {
+        .main-layout {
+        flex-direction: column; /* Stack sidebar on top of content */
+        height: auto; /* Allow the page to scroll naturally */
+        overflow-y: auto;
+        }
+
+        .sidebar {
+        width: 100%; /* Take full width */
+        border-right: none;
+        border-bottom: 1px solid #2a2a4a;
+        height: auto;
+        }
+
+        .main-content {
+        height: 600px; /* Give the output area a fixed height so it's usable */
+        flex: none;
+        }
+
+        .header h1 {
+        font-size: 1.1em;
+        }
+
+        .header h1 span {
+        display: none; /* Hide version string on small screens to save space */
+        }
+
+        .controls {
+        flex-direction: row;
+        padding: 12px;
+        }
+
+        /* Make buttons easier to tap */
+        button {
+        padding: 12px;
+        }
+
+        #gui-canvas {
+        max-width: 100%;
+        height: auto !important; /* Maintains aspect ratio */
+    }
+}
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Tnsyr <span>PE Runtime v0.2 (HTML5)</span></h1>
+        <div class="header-controls">
+            <span class="toggle-label">HTML5 GUI</span>
+            <div class="toggle active" id="toggle-html5" onclick="toggleGuiMode()"></div>
+        </div>
+    </div>
+    
+    <div class="main-layout">
+        <div class="sidebar">
+            <div class="sidebar-section">
+                <div class="sidebar-title">Load Executable</div>
+                <label class="file-label" id="drop-pe">
+                    <div class="label-title">Select PE File</div>
+                    <div class="label-desc">Windows x64 executable (.exe)</div>
+                    <input type="file" id="file-pe" accept=".exe,.dll">
+                </label>
+            </div>
+            
+            <div class="sidebar-section">
+                <div class="sidebar-title">Or Load from Veriduct</div>
+                <label class="file-label" id="drop-keymap">
+                    <div class="label-title">Keymap</div>
+                    <div class="label-desc">Compressed or JSON</div>
+                    <input type="file" id="file-keymap">
+                </label>
+                <label class="file-label" id="drop-chunks">
+                    <div class="label-title">Chunks Database</div>
+                    <div class="label-desc">SQLite file</div>
+                    <input type="file" id="file-chunks">
+                </label>
+                <div id="veriduct-files" style="display:none;"></div>
+            </div>
+            
+            <div class="controls">
+                <div style="margin-bottom:8px;">
+                    <label style="display:block; font-size:11px; color:#888; margin-bottom:4px;">Command Line Args</label>
+                    <input type="text" id="cmd-args" placeholder="/c exit 42" style="width:100%; background:#1a1a2e; color:#c0c0c0; border:1px solid #333; border-radius:4px; padding:6px 8px; font-family:Consolas,monospace; font-size:12px; box-sizing:border-box;">
+                    <div style="font-size:10px; color:#666; margin-top:2px;">Leave empty for interactive mode</div>
+                </div>
+                <button id="btn-execute" onclick="executePayload()" disabled>Execute</button>
+                <button class="secondary" onclick="resetAll()">Reset</button>
+            </div>
+            
+            <div id="status" class="status">Ready</div>
+        </div>
+        
+        <div class="main-content">
+            <div class="tabs">
+                <div class="tab active" data-tab="gui">GUI Output</div>
+                <div class="tab" data-tab="console">Console</div>
+            </div>
+            
+            <div class="tab-content active" id="tab-gui">
+                <div id="gui-container">
+                    <canvas id="gui-canvas" width="800" height="600"></canvas>
+                    <!-- Console terminal for console apps -->
+                    <div id="console-terminal" style="display:none; position:absolute; top:0; left:0; right:0; bottom:40px; background:#0c0c0c; color:#c0c0c0; font-family:'Consolas','Courier New',monospace; font-size:14px; padding:8px; overflow-y:auto; white-space:pre-wrap;"></div>
+                    <div id="console-input-container" style="display:none; position:absolute; bottom:0; left:0; right:0; height:40px; background:#1a1a1a; padding:4px 8px; box-sizing:border-box;">
+                        <input type="text" id="console-input" style="width:100%; height:100%; background:#0c0c0c; color:#c0c0c0; border:1px solid #333; font-family:'Consolas','Courier New',monospace; font-size:14px; padding:4px 8px;" placeholder="Type command and press Enter...">
+                    </div>
+                </div>
+            </div>
+            
+            <div class="tab-content" id="tab-console">
+                <div class="console-toolbar">
+                    <button class="secondary" onclick="clearConsole()">Clear</button>
+                    <div style="flex:1"></div>
+                    <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+                    <button class="filter-btn" data-filter="api" onclick="setFilter('api')">API</button>
+                    <button class="filter-btn" data-filter="gui" onclick="setFilter('gui')">GUI</button>
+                    <button class="filter-btn" data-filter="output" onclick="setFilter('output')">Output</button>
+                </div>
+                <div id="console"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- External dependencies -->
+    <script src="./sql-wasm.js"></script>
+    <script src="./fzstd.js"></script>
+    
+    <!-- Tnsyr modules -->
+    <script src="virtual-fs.js"></script>
+    <script src="win32-gui-html5.js"></script>
+    <script src="win32-gui.js"></script>
+    <script src="veriduct-lib.js"></script>
+    <script src="tnsyr-engine.js"></script>
+    
+    <script>
+        // State
+        let currentPayload = null;
+        let engine = null;
+        let veriductKeymap = null;
+        let veriductChunks = null;
+        let veriductFiles = [];
+        let selectedVeriductFile = null;
+        let useHTML5Gui = true;
+        let currentFilter = 'all';
+        
+        // Elements
+        const guiContainer = document.getElementById('gui-container');
+        const canvas = document.getElementById('gui-canvas');
+
+        // Tab switching
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        function toggleGuiMode() {
+            useHTML5Gui = !useHTML5Gui;
+            document.getElementById('toggle-html5').classList.toggle('active', useHTML5Gui);
+            log('SYSTEM', `GUI mode: ${useHTML5Gui ? 'HTML5 (native elements)' : 'Canvas (legacy)'}`);
+        }
+
+        // Console terminal functions
+        function showConsoleTerminal() {
+            const terminal = document.getElementById('console-terminal');
+            const inputContainer = document.getElementById('console-input-container');
+            if (terminal) {
+                terminal.style.display = 'block';
+                terminal.innerHTML = ''; // Clear
+            }
+            if (inputContainer) {
+                inputContainer.style.display = 'block';
+            }
+        }
+        
+        function writeToTerminal(text) {
+            const terminal = document.getElementById('console-terminal');
+            if (terminal && terminal.style.display !== 'none') {
+                // Normalize line endings: \r\n -> \n, standalone \r -> \n
+                let normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                terminal.textContent += normalized;
+                terminal.scrollTop = terminal.scrollHeight;
+            }
+        }
+
+        function log(category, message) {
+            const consoleEl = document.getElementById('console');
+            const line = document.createElement('div');
+            line.className = 'log-' + category;
+            line.dataset.category = category.toLowerCase();
+            line.textContent = '[' + category + '] ' + message;
+            
+            // Also write to terminal for STDOUT
+            if (category === 'STDOUT' || category === 'OUTPUT') {
+                writeToTerminal(message);
+            }
+            
+            // Apply filter
+            if (currentFilter !== 'all') {
+                const show = (currentFilter === 'api' && ['API', 'CALLBACK'].includes(category)) ||
+                             (currentFilter === 'gui' && ['GUI', 'CALLBACK'].includes(category)) ||
+                             (currentFilter === 'output' && ['STDOUT', 'OUTPUT'].includes(category));
+                line.style.display = show ? '' : 'none';
+            }
+            
+            consoleEl.appendChild(line);
+            consoleEl.scrollTop = consoleEl.scrollHeight;
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.filter === filter);
+            });
+            
+            // Re-apply filter to existing logs
+            document.querySelectorAll('#console > div').forEach(line => {
+                const cat = line.dataset.category;
+                if (filter === 'all') {
+                    line.style.display = '';
+                } else if (filter === 'api') {
+                    line.style.display = ['api', 'callback'].includes(cat) ? '' : 'none';
+                } else if (filter === 'gui') {
+                    line.style.display = ['gui', 'callback'].includes(cat) ? '' : 'none';
+                } else if (filter === 'output') {
+                    line.style.display = ['stdout', 'output'].includes(cat) ? '' : 'none';
+                }
+            });
+        }
+
+        function clearConsole() { document.getElementById('console').innerHTML = ''; }
+
+        function setStatus(text, state) {
+            const el = document.getElementById('status');
+            el.textContent = text;
+            el.className = 'status' + (state ? ' ' + state : '');
+        }
+
+        // Console input handler
+        document.getElementById('console-input').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && engine && engine.running) {
+                const cmd = this.value;
+                this.value = '';
+                writeToTerminal(cmd + '\r\n'); // Echo the command
+                if (engine.sendConsoleInput) {
+                    engine.sendConsoleInput(cmd);
+                } else {
+                    engine.consoleInputBuffer = (engine.consoleInputBuffer || '') + cmd + '\r\n';
+                }
+            }
+        });
+
+        function resetAll() {
+            currentPayload = null;
+            veriductKeymap = null;
+            veriductChunks = null;
+            veriductFiles = [];
+            selectedVeriductFile = null;
+            
+            // Clear GUI container and reset terminal
+            guiContainer.innerHTML = '<canvas id="gui-canvas" width="800" height="600"></canvas>' +
+                '<div id="console-terminal" style="display:none; position:absolute; top:0; left:0; right:0; bottom:40px; background:#0c0c0c; color:#c0c0c0; font-family:\'Consolas\',\'Courier New\',monospace; font-size:14px; padding:8px; overflow-y:auto; white-space:pre-wrap;"></div>' +
+                '<div id="console-input-container" style="display:none; position:absolute; bottom:0; left:0; right:0; height:40px; background:#1a1a1a; padding:4px 8px; box-sizing:border-box;">' +
+                '<input type="text" id="console-input" style="width:100%; height:100%; background:#0c0c0c; color:#c0c0c0; border:1px solid #333; font-family:\'Consolas\',\'Courier New\',monospace; font-size:14px; padding:4px 8px;" placeholder="Type command and press Enter..."></div>';
+            
+            // Re-attach console input listener
+            document.getElementById('console-input').addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && engine && engine.running) {
+                    const cmd = this.value;
+                    this.value = '';
+                    writeToTerminal(cmd + '\r\n');
+                    if (engine.sendConsoleInput) {
+                        engine.sendConsoleInput(cmd);
+                    } else {
+                        engine.consoleInputBuffer = (engine.consoleInputBuffer || '') + cmd + '\r\n';
+                    }
+                }
+            });
+            
+            document.querySelectorAll('.file-label').forEach(l => l.classList.remove('loaded'));
+            document.getElementById('drop-pe').innerHTML = '<div class="label-title">Select PE File</div><div class="label-desc">Windows x64 executable (.exe)</div><input type="file" id="file-pe" accept=".exe,.dll">';
+            document.getElementById('drop-keymap').innerHTML = '<div class="label-title">Keymap</div><div class="label-desc">Compressed or JSON</div><input type="file" id="file-keymap">';
+            document.getElementById('drop-chunks').innerHTML = '<div class="label-title">Chunks Database</div><div class="label-desc">SQLite file</div><input type="file" id="file-chunks">';
+            document.getElementById('veriduct-files').style.display = 'none';
+            document.getElementById('veriduct-files').innerHTML = '';
+            document.getElementById('btn-execute').disabled = true;
+            
+            // Re-attach file input listeners
+            attachFileListeners();
+            
+            setStatus('Ready');
+            clearConsole();
+            log('SYSTEM', 'Reset complete');
+        }
+
+        function attachFileListeners() {
+            document.getElementById('file-pe').addEventListener('change', handlePEFile);
+            document.getElementById('file-keymap').addEventListener('change', handleKeymapFile);
+            document.getElementById('file-chunks').addEventListener('change', handleChunksFile);
+        }
+
+        async function handlePEFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            log('SYSTEM', 'Loading: ' + file.name + ' (' + file.size + ' bytes)');
+            const buffer = await file.arrayBuffer();
+            const data = new Uint8Array(buffer);
+            
+            if (data[0] === 0x4D && data[1] === 0x5A) {
+                currentPayload = { type: 'pe', data, name: file.name };
+                const label = document.getElementById('drop-pe');
+                label.classList.add('loaded');
+                label.querySelector('.label-title').textContent = file.name;
+                label.querySelector('.label-desc').textContent = file.size + ' bytes';
+                document.getElementById('btn-execute').disabled = false;
+                setStatus('Ready: ' + file.name, 'ready');
+            } else {
+                log('ERROR', 'Invalid PE signature');
+                setStatus('Error: Invalid PE', 'error');
+            }
+        }
+
+        async function handleKeymapFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            log('VERIDUCT', 'Loading keymap: ' + file.name);
+            try {
+                const buffer = await file.arrayBuffer();
+                veriductKeymap = new VeriductKeymap();
+                await veriductKeymap.parseKeymap(new Uint8Array(buffer));
+                veriductFiles = veriductKeymap.listFiles();
+                log('VERIDUCT', 'Found ' + veriductFiles.length + ' file(s)');
+                
+                const label = document.getElementById('drop-keymap');
+                label.classList.add('loaded');
+                label.querySelector('.label-title').textContent = 'Keymap loaded';
+                label.querySelector('.label-desc').textContent = veriductFiles.length + ' file(s)';
+                updateVeriductFileList();
+                checkVeriductReady();
+            } catch (err) {
+                log('ERROR', 'Keymap parse failed: ' + err.message);
+                setStatus('Error: Invalid keymap', 'error');
+            }
+        }
+
+        async function handleChunksFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            log('VERIDUCT', 'Loading chunks: ' + file.name);
+            try {
+                const buffer = await file.arrayBuffer();
+                const SQL = await initSqlJs({ locateFile: f => './' + f });
+                const db = new SQL.Database(new Uint8Array(buffer));
+                veriductChunks = new Map();
+                const result = db.exec('SELECT hash, data FROM chunks');
+                if (result.length > 0) {
+                    for (const row of result[0].values) {
+                        veriductChunks.set(row[0], new Uint8Array(row[1]));
+                    }
+                }
+                log('VERIDUCT', 'Loaded ' + veriductChunks.size + ' chunks');
+                
+                const label = document.getElementById('drop-chunks');
+                label.classList.add('loaded');
+                label.querySelector('.label-title').textContent = 'Chunks loaded';
+                label.querySelector('.label-desc').textContent = veriductChunks.size + ' chunks';
+                checkVeriductReady();
+            } catch (err) {
+                log('ERROR', 'Chunks load failed: ' + err.message);
+                setStatus('Error: Invalid chunks', 'error');
+            }
+        }
+
+        function updateVeriductFileList() {
+            const listEl = document.getElementById('veriduct-files');
+            if (veriductFiles.length === 0) { listEl.style.display = 'none'; return; }
+            
+            listEl.style.display = 'block';
+            listEl.innerHTML = '<div class="sidebar-title" style="margin-top:8px">Files in Keymap</div>';
+            
+            for (const filename of veriductFiles) {
+                const item = document.createElement('div');
+                item.style.cssText = 'padding:4px 8px;margin:4px 0;background:#1a1a2e;border-radius:3px;cursor:pointer;font-size:0.85em;';
+                item.textContent = filename;
+                item.onclick = () => selectVeriductFile(filename);
+                if (filename === selectedVeriductFile) {
+                    item.style.background = '#2a4a2a';
+                    item.style.color = '#8fbc8f';
+                }
+                listEl.appendChild(item);
+            }
+        }
+
+        function selectVeriductFile(filename) {
+            selectedVeriductFile = filename;
+            log('VERIDUCT', 'Selected: ' + filename);
+            updateVeriductFileList();
+            checkVeriductReady();
+        }
+
+        function checkVeriductReady() {
+            if (veriductKeymap && veriductChunks && veriductFiles.length > 0) {
+                if (!selectedVeriductFile) selectedVeriductFile = veriductFiles[0];
+                currentPayload = { type: 'veriduct', name: selectedVeriductFile };
+                document.getElementById('btn-execute').disabled = false;
+                setStatus('Ready: ' + selectedVeriductFile, 'ready');
+            }
+        }
+
+        async function executePayload() {
+            if (!currentPayload) return;
+            
+            log('SYSTEM', 'Executing...');
+            setStatus('Running...', 'running');
+            
+            // Switch to GUI tab
+            document.querySelector('.tab[data-tab="gui"]').click();
+            
+            try {
+                let peData;
+                if (currentPayload.type === 'pe') {
+                    peData = currentPayload.data;
+                } else if (currentPayload.type === 'veriduct') {
+                    log('VERIDUCT', 'Reconstructing: ' + currentPayload.name);
+                    const chunkRetriever = (hash) => Promise.resolve(veriductChunks.get(hash) || null);
+                    peData = await veriductKeymap.reconstructFile(currentPayload.name, chunkRetriever, false);
+                    if (!peData) throw new Error('Reconstruction failed');
+                    log('VERIDUCT', 'Reconstructed ' + peData.length + ' bytes');
+                    if (peData[0] !== 0x4D || peData[1] !== 0x5A) throw new Error('Invalid PE signature');
+                }
+                
+                // Clear GUI container and prepare
+                guiContainer.innerHTML = '';
+                
+                // Create engine with appropriate GUI backend
+                let guiInstance;
+                if (useHTML5Gui) {
+                    log('SYSTEM', 'Using HTML5 GUI backend');
+                    guiInstance = new Win32GUI_HTML5(guiContainer);
+                } else {
+                    log('SYSTEM', 'Using Canvas GUI backend');
+                    const newCanvas = document.createElement('canvas');
+                    newCanvas.width = 800;
+                    newCanvas.height = 600;
+                    newCanvas.style.width = '100%';
+                    newCanvas.style.height = '100%';
+                    guiContainer.appendChild(newCanvas);
+                    guiInstance = new Win32GUI(newCanvas);
+                }
+                
+                engine = new TnsyrEngine({ gui: guiInstance });
+                engine.gui = guiInstance;
+                engine.exeName = currentPayload.name || 'app.exe';
+                
+                // Set command line from user input
+                const cmdArgs = document.getElementById('cmd-args').value.trim();
+                if (cmdArgs) {
+                    engine.commandLine = `C:\\Windows\\System32\\${engine.exeName} ${cmdArgs}`;
+                }
+                
+                // Show console terminal for console apps (like cmd.exe)
+                const isConsoleApp = engine.exeName.toLowerCase().includes('cmd') || 
+                                     engine.exeName.toLowerCase().includes('console');
+                if (isConsoleApp) {
+                    // Hide canvas and show console terminal
+                    const canvas = document.getElementById('gui-canvas');
+                    if (canvas) canvas.style.display = 'none';
+                    
+                    // Remove the original hidden terminal to avoid duplicate IDs
+                    const oldTerminal = document.getElementById('console-terminal');
+                    if (oldTerminal) oldTerminal.remove();
+                    const oldInput = document.getElementById('console-input-container');
+                    if (oldInput) oldInput.remove();
+                    
+                    // Create terminal elements
+                    const terminal = document.createElement('div');
+                    terminal.id = 'console-terminal';
+                    terminal.style.cssText = 'position:absolute; top:0; left:0; right:0; bottom:40px; background:#0c0c0c; color:#c0c0c0; font-family:Consolas,Courier New,monospace; font-size:14px; padding:8px; overflow-y:auto; white-space:pre-wrap;';
+                    
+                    const inputContainer = document.createElement('div');
+                    inputContainer.id = 'console-input-container';
+                    inputContainer.style.cssText = 'position:absolute; bottom:0; left:0; right:0; height:40px; background:#1a1a1a; padding:4px 8px; box-sizing:border-box;';
+                    
+                    const input = document.createElement('input');
+                    input.id = 'console-input';
+                    input.type = 'text';
+                    input.style.cssText = 'width:100%; height:100%; background:#0c0c0c; color:#c0c0c0; border:1px solid #333; font-family:Consolas,Courier New,monospace; font-size:14px; padding:4px 8px;';
+                    input.placeholder = 'Type command and press Enter...';
+                    
+                    inputContainer.appendChild(input);
+                    guiContainer.appendChild(terminal);
+                    guiContainer.appendChild(inputContainer);
+                    
+                    // Add input handler
+                    input.addEventListener('keydown', function(e) {
+                        if (e.key === 'Enter') {
+                            const cmd = this.value;
+                            this.value = '';
+                            writeToTerminal(cmd + '\r\n');
+                            if (engine && engine.sendConsoleInput) {
+                                engine.sendConsoleInput(cmd);
+                            }
+                        }
+                    });
+                    
+                    // Auto-focus the input
+                    setTimeout(() => input.focus(), 100);
+
+                    // Set up direct stdout callback for cleaner output
+                    engine.stdoutCallback = function(text) {
+                        writeToTerminal(text);
+                    };
+                }
+
+                engine.logCallback = function(msg) {
+                    const m = msg.match(/^\[(\w+)\]\s*(.*)/);
+                    log(m ? m[1] : 'ENGINE', m ? m[2] : msg);
+                };
+                
+                engine.loadPE(peData);
+                await engine.execute();
+                
+                // Render if using canvas mode
+                if (!useHTML5Gui && engine.gui) {
+                    engine.gui.render();
+                }
+                
+                setStatus('Complete', 'ready');
+                
+            } catch (e) {
+                log('ERROR', e.message);
+                console.error(e);
+                setStatus('Error: ' + e.message, 'error');
+            }
+        }
+
+        // Initialize
+        attachFileListeners();
+        log('SYSTEM', 'Tnsyr initialized');
+        log('SYSTEM', 'GUI Mode: HTML5 (native elements)');
+    </script>
+</body>
+</html>
