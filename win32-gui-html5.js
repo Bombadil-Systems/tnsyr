@@ -230,12 +230,19 @@ class Win32GUI_HTML5 {
                 padding: 2px 4px;
                 box-sizing: border-box;
                 outline: none;
+                user-select: text;
+                -webkit-user-select: text;
+                cursor: text;
             }
             
             .tnsyr-edit:focus { border-color: #0078d4; }
             .tnsyr-edit.multiline { resize: none; overflow: auto; }
             .tnsyr-edit.readonly { background: #f0f0f0; }
             .tnsyr-edit.number { text-align: right; }
+            
+            .tnsyr-client { user-select: auto; -webkit-user-select: auto; }
+            
+            .tnsyr-button { cursor: pointer; user-select: none; }
             
             .tnsyr-listbox {
                 position: absolute;
@@ -690,6 +697,13 @@ class Win32GUI_HTML5 {
         
         if (isMultiline) {
             el.classList.add('multiline');
+            // Default to filling parent - MoveWindow will override if called
+            el.style.position = 'absolute';
+            el.style.left = '0px';
+            el.style.top = '0px';
+            el.style.width = '100%';
+            el.style.height = '100%';
+            el.style.resize = 'none';
         } else {
             el.type = (style & ES_PASSWORD) ? 'password' : 'text';
         }
@@ -846,6 +860,11 @@ class Win32GUI_HTML5 {
         
         if (win.visible) {
             this.postMessage(hwnd, 0x0018, 1, 0);
+            // Send WM_SIZE with client area dimensions
+            const client = el.querySelector('.tnsyr-client') || el;
+            const cw = win.width - (el.querySelector('.tnsyr-client') ? 4 : 0);
+            const ch = win.height - (el.querySelector('.tnsyr-titlebar') ? 30 : 0) - 4;
+            this.postMessage(hwnd, 0x0005, 0, (Math.max(0, ch) << 16) | Math.max(0, cw));
             if (!win.parent) this.setActiveWindow(hwnd);
         }
         return true;
@@ -921,11 +940,10 @@ class Win32GUI_HTML5 {
         const el = this.elements.get(hwnd);
         if (!win || !el) return false;
         
-        win.x = x; win.y = y; win.width = width; win.height = height;
-        el.style.left = x + 'px';
-        el.style.top = y + 'px';
-        el.style.width = width + 'px';
-        el.style.height = height + 'px';
+        if (x !== undefined) { win.x = x; el.style.left = x + 'px'; }
+        if (y !== undefined) { win.y = y; el.style.top = y + 'px'; }
+        if (width !== undefined) { win.width = width; el.style.width = width + 'px'; }
+        if (height !== undefined) { win.height = height; el.style.height = height + 'px'; }
         
         return true;
     }

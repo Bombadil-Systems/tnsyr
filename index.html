@@ -318,6 +318,10 @@
     }
 }
     </style>
+    <link rel="manifest" href="/manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <link rel="apple-touch-icon" href="/icon-192.png">
 </head>
 <body>
     <div class="header">
@@ -407,7 +411,7 @@
     <script src="win32-gui-html5.js"></script>
     <script src="win32-gui.js"></script>
     <script src="veriduct-lib.js"></script>
-    <script src="tnsyr-engine.js"></script>
+    <script src="tnsyr-engine.js?v=20"></script>
     
     <script>
         // State
@@ -821,6 +825,11 @@
         attachFileListeners();
         log('SYSTEM', 'Tnsyr initialized');
         log('SYSTEM', 'GUI Mode: HTML5 (native elements)');
+    </script>
+    <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js");
+    }
     </script>
 </body>
 </html>

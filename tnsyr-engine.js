@@ -2077,11 +2077,44 @@ class Win32API {
     }
 
     RegisterClassExA(lpWndClassEx) {
-        return this.RegisterClassA(lpWndClassEx + 4); // Skip cbSize
+        if (!this.engine.gui) return 0;
+        
+        // WNDCLASSEXA structure (x64 layout):
+        // +0:  cbSize (4)
+        // +4:  style (4)
+        // +8:  lpfnWndProc (8)
+        // +16: cbClsExtra (4)
+        // +20: cbWndExtra (4)
+        // +24: hInstance (8)
+        // +32: hIcon (8)
+        // +40: hCursor (8)
+        // +48: hbrBackground (8)
+        // +56: lpszMenuName (8)
+        // +64: lpszClassName (8)
+        // +72: hIconSm (8)
+        const style = this.engine.readU32(lpWndClassEx + 4);
+        const lpfnWndProc = this.engine.readU64(lpWndClassEx + 8);
+        const hbrBackground = this.engine.readU64(lpWndClassEx + 48);
+        const lpszClassName = this.engine.readU64(lpWndClassEx + 64);
+        
+        const className = this.engine.readString(Number(lpszClassName));
+        this.engine.log('API', `RegisterClassExA("${className}", wndProc=0x${lpfnWndProc.toString(16)})`);
+        
+        return this.engine.gui.registerClass(className, Number(lpfnWndProc), style, Number(hbrBackground));
     }
     
     RegisterClassExW(lpWndClassEx) {
-        return this.RegisterClassW(lpWndClassEx + 4); // Skip cbSize
+        if (!this.engine.gui) return 0;
+        
+        const style = this.engine.readU32(lpWndClassEx + 4);
+        const lpfnWndProc = this.engine.readU64(lpWndClassEx + 8);
+        const hbrBackground = this.engine.readU64(lpWndClassEx + 48);
+        const lpszClassName = this.engine.readU64(lpWndClassEx + 64);
+        
+        const className = this.engine.readWideString(Number(lpszClassName));
+        this.engine.log('API', `RegisterClassExW("${className}", wndProc=0x${lpfnWndProc.toString(16)})`);
+        
+        return this.engine.gui.registerClass(className, Number(lpfnWndProc), style, Number(hbrBackground));
     }
 
     CreateWindowExA(dwExStyle, lpClassName, lpWindowName, dwStyle, x, y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam) {
@@ -2367,6 +2400,33 @@ class Win32API {
         return 0;
     }
     
+    CreateMenu() {
+        if (!this._nextMenuId) this._nextMenuId = 0x100;
+        return this._nextMenuId++;
+    }
+
+    CreatePopupMenu() {
+        if (!this._nextMenuId) this._nextMenuId = 0x100;
+        return this._nextMenuId++;
+    }
+
+    AppendMenuA(hMenu, uFlags, uIDNewItem, lpNewItem) {
+        // Stub - menus don't render yet but the API succeeds
+        return 1;
+    }
+
+    AppendMenuW(hMenu, uFlags, uIDNewItem, lpNewItem) {
+        return 1;
+    }
+
+    InsertMenuA(hMenu, uPosition, uFlags, uIDNewItem, lpNewItem) {
+        return 1;
+    }
+
+    InsertMenuW(hMenu, uPosition, uFlags, uIDNewItem, lpNewItem) {
+        return 1;
+    }
+
     SetMenu(hWnd, hMenu) {
         return 1;
     }
@@ -2878,11 +2938,12 @@ class Win32API {
     
     SetWindowPos(hWnd, hWndInsertAfter, X, Y, cx, cy, uFlags) {
         if (!this.engine.gui) return 0;
-        const win = this.engine.gui.windows.get(hWnd);
-        if (!win) return 0;
-        if (!(uFlags & 0x0002)) { win.x = X; win.y = Y; }
-        if (!(uFlags & 0x0001)) { win.width = cx; win.height = cy; }
-        return 1;
+        return this.engine.gui.moveWindow(hWnd,
+            (uFlags & 0x0002) ? undefined : X,
+            (uFlags & 0x0002) ? undefined : Y,
+            (uFlags & 0x0001) ? undefined : cx,
+            (uFlags & 0x0001) ? undefined : cy,
+            true) ? 1 : 0;
     }
     
     MoveWindow(hWnd, X, Y, nWidth, nHeight, bRepaint) {
@@ -10201,12 +10262,13 @@ class Win32API {
     }
 }
 
-class TnsyrEngine {
+class VeriductEngine {
     constructor(options = {}) {
         this.memory = null;
         this.view = null;
         this.baseAddress = 0x10000n;
         this.heapBase = 0x20000000n;
+        this.allocations = new Map();
         this.api = new Win32API(this);
         this.importTable = new Map();
         this.lastError = 0;
@@ -11052,6 +11114,7 @@ class TnsyrEngine {
 
         // Reset heap pointer (keep allocations simple)
         this.heapPtr = this.heapBase;
+        this.allocations = new Map();
 
         // Clear TLS/FLS
         this.tlsSlots.clear();
@@ -18788,8 +18851,8 @@ class TnsyrEngine {
 }
 
 // Export for both browser and Node.js
-if (typeof module !== 'undefined') module.exports = { TnsyrEngine, PEParser };
+if (typeof module !== 'undefined') module.exports = { VeriductEngine, PEParser };
 if (typeof window !== 'undefined') {
-    window.TnsyrEngine = TnsyrEngine;
-    window.VeriductEngine = TnsyrEngine; // Legacy alias
+    window.VeriductEngine = VeriductEngine;
+    window.TnsyrEngine = VeriductEngine; // Alias
 }
